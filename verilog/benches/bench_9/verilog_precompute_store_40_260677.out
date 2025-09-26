@@ -1,0 +1,214 @@
+Sender: LSF System <lsfadmin@c096>
+Subject: Job 260677: <precompute_store> in cluster <platform> Done
+
+Job <precompute_store> was submitted from host <login02> by user <xxli> in cluster <platform> at Fri Sep 19 22:06:10 2025
+Job was executed on host(s) <40*c096>, in queue <normal>, as user <xxli> in cluster <platform> at Fri Sep 19 22:06:11 2025
+</data/home/xxli> was used as the home directory.
+</data/home/xxli/verilog_8/verilogrs/verilog/benches> was used as the working directory.
+Started at Fri Sep 19 22:06:11 2025
+Terminated at Fri Sep 19 22:13:00 2025
+Results reported at Fri Sep 19 22:13:00 2025
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+
+#BSUB -J precompute_store
+#BSUB -q normal
+#BSUB -o verilog_precompute_store_40_%J.out
+#BSUB -e verilog_precompute_store_40_%J.err
+#BSUB -n 40
+#BSUB -R "span[hosts=1]"
+
+set -euo pipefail
+
+# 关键环境变量（B2 自编译 SQLite 的路径）
+export CPATH="$HOME/.local/include:$CPATH"
+export LIBRARY_PATH="$HOME/.local/lib:$LIBRARY_PATH"
+export LD_LIBRARY_PATH="$HOME/.local/lib:$LD_LIBRARY_PATH"
+if [ -z "${PKG_CONFIG_PATH:-}" ]; then
+    export PKG_CONFIG_PATH="$HOME/.local/lib/pkgconfig"
+else
+    export PKG_CONFIG_PATH="$HOME/.local/lib/pkgconfig:$PKG_CONFIG_PATH"
+fi
+
+export RAYON_NUM_THREADS=40
+export OMP_NUM_THREADS=40
+
+export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+
+# 打印作业开始信息
+echo "=== Starting precompute_store job on $(hostname) at $(date) ==="
+export RUSTFLAGS="-C target-cpu=native"
+export CARGO_PROFILE_RELEASE_LTO=thin
+
+cd "$HOME/verilog_8/verilogrs"
+# 确保正确编译项目
+echo "=== Building the project ==="
+cargo build --release
+
+ulimit -s unlimited
+
+
+# 打印基准开始信息
+echo "=== Running the benchmark ==="
+cargo bench --bench store_bench -- --nocapture
+# 打印作业结束信息
+echo "=== Precompute_store job completed at $(date) ==="
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   9546.77 sec.
+    Max Memory :                                 77 MB
+    Average Memory :                             75.05 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   14 MB
+    Max Processes :                              5
+    Max Threads :                                46
+    Run time :                                   409 sec.
+    Turnaround time :                            410 sec.
+
+The output (if any) follows:
+
+=== Starting precompute_store job on c096.idm.hsdedu9.com at Fri Sep 19 22:06:12 CST 2025 ===
+=== Building the project ===
+=== Running the benchmark ===
+Gnuplot not found, using plotters backend
+Benchmarking Precompute_store/StoreAndLoad/2^9
+Benchmarking Precompute_store/StoreAndLoad/2^9: Warming up for 10.000 s
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+Benchmarking Precompute_store/StoreAndLoad/2^9: Collecting 10 samples in estimated 390.53 s (110 iterations)
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+polys_commit_vc.len() = 512
+Benchmarking Precompute_store/StoreAndLoad/2^9: Analyzing
+Precompute_store/StoreAndLoad/2^9
+                        time:   [3.5437 s 3.5487 s 3.5538 s]
+                        change: [-41.504% -41.333% -41.088%] (p = 0.00 < 0.05)
+                        Performance has improved.
+
+=== Precompute_store job completed at Fri Sep 19 22:13:00 CST 2025 ===
+
+
+PS:
+
+Read file <verilog_precompute_store_40_260677.err> for stderr output of this job.
+

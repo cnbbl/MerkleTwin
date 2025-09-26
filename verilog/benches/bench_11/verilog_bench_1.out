@@ -1,0 +1,253 @@
+Sender: LSF System <lsfadmin@c111>
+Subject: Job 259566: <verilog_bench> in cluster <platform> Done
+
+Job <verilog_bench> was submitted from host <login02> by user <xxli> in cluster <platform> at Fri Sep 19 11:19:38 2025
+Job was executed on host(s) <c111>, in queue <normal>, as user <xxli> in cluster <platform> at Fri Sep 19 11:19:39 2025
+</data/home/xxli> was used as the home directory.
+</data/home/xxli/verilog_test/verilogrs/verilog/benches> was used as the working directory.
+Started at Fri Sep 19 11:19:39 2025
+Terminated at Fri Sep 19 11:27:24 2025
+Results reported at Fri Sep 19 11:27:24 2025
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+
+#BSUB -J verilog_bench
+#BSUB -q normal
+#BSUB -o verilog_bench_%J.out
+#BSUB -e verilog_bench_%J.err
+#BSUB -n 1
+#BSUB -R "span[hosts=1]"
+
+# 设置错误处理和调试选项
+set -euo pipefail
+
+export PATH="$HOME/.cargo/bin:$PATH"
+
+export RUSTFLAGS="-C target-cpu=native"
+export RAYON_NUM_THREADS=8
+export OMP_NUM_THREADS=8
+export RUST_LOG=info
+export RUST_BACKTRACE=1
+
+cd "$HOME/verilog_test/verilogrs"
+cp -f "$HOME/Verilog/Verilog.db"* . 2>/dev/null || true
+
+
+ulimit -s unlimited
+
+
+cargo bench --bench test_bench -- --nocapture
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   872.40 sec.
+    Max Memory :                                 2135 MB
+    Average Memory :                             454.19 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   80 MB
+    Max Processes :                              79
+    Max Threads :                                238
+    Run time :                                   464 sec.
+    Turnaround time :                            466 sec.
+
+The output (if any) follows:
+
+Gnuplot not found, using plotters backend
+Benchmarking Verilog_Test/Append_Process/height=9,pre_n=512,log=9
+Benchmarking Verilog_Test/Append_Process/height=9,pre_n=512,log=9: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 14.0s.
+Benchmarking Verilog_Test/Append_Process/height=9,pre_n=512,log=9: Collecting 10 samples in estimated 13.962 s (10 iterations)
+Benchmarking Verilog_Test/Append_Process/height=9,pre_n=512,log=9: Analyzing
+Verilog_Test/Append_Process/height=9,pre_n=512,log=9
+                        time:   [421.24 ms 421.44 ms 421.68 ms]
+                        thrpt:  [1.2142 Kelem/s 1.2149 Kelem/s 1.2155 Kelem/s]
+Benchmarking Verilog_Test/Append_One/height=9,log=9
+Benchmarking Verilog_Test/Append_One/height=9,log=9: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 13.8s.
+Benchmarking Verilog_Test/Append_One/height=9,log=9: Collecting 10 samples in estimated 13.821 s (10 iterations)
+Benchmarking Verilog_Test/Append_One/height=9,log=9: Analyzing
+Verilog_Test/Append_One/height=9,log=9
+                        time:   [1.2178 ms 1.3032 ms 1.4657 ms]
+                        thrpt:  [682.25  elem/s 767.32  elem/s 821.12  elem/s]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high severe
+Benchmarking Verilog_Test/Append_100/height=9,log=9,pre_n=512
+Benchmarking Verilog_Test/Append_100/height=9,log=9,pre_n=512: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 13.8s.
+Benchmarking Verilog_Test/Append_100/height=9,log=9,pre_n=512: Collecting 10 samples in estimated 13.832 s (10 iterations)
+Benchmarking Verilog_Test/Append_100/height=9,log=9,pre_n=512: Analyzing
+Verilog_Test/Append_100/height=9,log=9,pre_n=512
+                        time:   [85.664 ms 85.702 ms 85.748 ms]
+                        thrpt:  [1.1662 Kelem/s 1.1668 Kelem/s 1.1673 Kelem/s]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+Benchmarking Verilog_Test/Append_Verification/height=9
+Benchmarking Verilog_Test/Append_Verification/height=9: Warming up for 3.0000 s
+Benchmarking Verilog_Test/Append_Verification/height=9: Collecting 10 samples in estimated 5.0623 s (220 iterations)
+Benchmarking Verilog_Test/Append_Verification/height=9: Analyzing
+Verilog_Test/Append_Verification/height=9
+                        time:   [23.026 ms 23.045 ms 23.070 ms]
+                        thrpt:  [43.346  elem/s 43.394  elem/s 43.430  elem/s]
+Found 2 outliers among 10 measurements (20.00%)
+  2 (20.00%) high severe
+Benchmarking Verilog_Test/Index_Generation/height=9,pre_n=512,index=42
+Benchmarking Verilog_Test/Index_Generation/height=9,pre_n=512,index=42: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 13.9s.
+Benchmarking Verilog_Test/Index_Generation/height=9,pre_n=512,index=42: Collecting 10 samples in estimated 13.856 s (10 iterations)
+Benchmarking Verilog_Test/Index_Generation/height=9,pre_n=512,index=42: Analyzing
+Verilog_Test/Index_Generation/height=9,pre_n=512,index=42
+                        time:   [188.63 µs 192.77 µs 196.94 µs]
+                        thrpt:  [5.0777 Kelem/s 5.1874 Kelem/s 5.3013 Kelem/s]
+Benchmarking Verilog_Test/Index_Verification/height=9,pre_n=512,index=42
+Benchmarking Verilog_Test/Index_Verification/height=9,pre_n=512,index=42: Warming up for 3.0000 s
+Benchmarking Verilog_Test/Index_Verification/height=9,pre_n=512,index=42: Collecting 10 samples in estimated 5.0517 s (220 iterations)
+Benchmarking Verilog_Test/Index_Verification/height=9,pre_n=512,index=42: Analyzing
+Verilog_Test/Index_Verification/height=9,pre_n=512,index=42
+                        time:   [22.930 ms 22.971 ms 23.001 ms]
+                        thrpt:  [43.476  elem/s 43.533  elem/s 43.610  elem/s]
+Found 2 outliers among 10 measurements (20.00%)
+  2 (20.00%) high severe
+Append_proof_size = 2456 bytes; Digest_size = 312 bytes; idx = TreeIndex { height: 9, path: [255, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+Lookup_proof_size = 2464 bytes; Digest_size = 312 bytes; idx = TreeIndex { height: 9, path: [255, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+Benchmarking Verilog_Test/Append_Process/height=10,pre_n=1024,log=10
+Benchmarking Verilog_Test/Append_Process/height=10,pre_n=1024,log=10: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 18.2s.
+Benchmarking Verilog_Test/Append_Process/height=10,pre_n=1024,log=10: Collecting 10 samples in estimated 18.155 s (10 iterations)
+Benchmarking Verilog_Test/Append_Process/height=10,pre_n=1024,log=10: Analyzing
+Verilog_Test/Append_Process/height=10,pre_n=1024,log=10
+                        time:   [851.24 ms 851.43 ms 851.67 ms]
+                        thrpt:  [1.2023 Kelem/s 1.2027 Kelem/s 1.2030 Kelem/s]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+Benchmarking Verilog_Test/Append_One/height=10,log=10
+Benchmarking Verilog_Test/Append_One/height=10,log=10: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 18.1s.
+Benchmarking Verilog_Test/Append_One/height=10,log=10: Collecting 10 samples in estimated 18.120 s (10 iterations)
+Benchmarking Verilog_Test/Append_One/height=10,log=10: Analyzing
+Verilog_Test/Append_One/height=10,log=10
+                        time:   [1.4440 ms 1.4560 ms 1.4689 ms]
+                        thrpt:  [680.76  elem/s 686.79  elem/s 692.50  elem/s]
+Benchmarking Verilog_Test/Append_100/height=10,log=10,pre_n=1024
+Benchmarking Verilog_Test/Append_100/height=10,log=10,pre_n=1024: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 18.1s.
+Benchmarking Verilog_Test/Append_100/height=10,log=10,pre_n=1024: Collecting 10 samples in estimated 18.127 s (10 iterations)
+Benchmarking Verilog_Test/Append_100/height=10,log=10,pre_n=1024: Analyzing
+Verilog_Test/Append_100/height=10,log=10,pre_n=1024
+                        time:   [87.511 ms 87.543 ms 87.579 ms]
+                        thrpt:  [1.1418 Kelem/s 1.1423 Kelem/s 1.1427 Kelem/s]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+Benchmarking Verilog_Test/Append_Verification/height=10
+Benchmarking Verilog_Test/Append_Verification/height=10: Warming up for 3.0000 s
+Benchmarking Verilog_Test/Append_Verification/height=10: Collecting 10 samples in estimated 5.0511 s (220 iterations)
+Benchmarking Verilog_Test/Append_Verification/height=10: Analyzing
+Verilog_Test/Append_Verification/height=10
+                        time:   [22.965 ms 22.986 ms 23.012 ms]
+                        thrpt:  [43.456  elem/s 43.505  elem/s 43.545  elem/s]
+Found 4 outliers among 10 measurements (40.00%)
+  2 (20.00%) low mild
+  1 (10.00%) high mild
+  1 (10.00%) high severe
+Benchmarking Verilog_Test/Index_Generation/height=10,pre_n=1024,index=42
+Benchmarking Verilog_Test/Index_Generation/height=10,pre_n=1024,index=42: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 18.1s.
+Benchmarking Verilog_Test/Index_Generation/height=10,pre_n=1024,index=42: Collecting 10 samples in estimated 18.144 s (10 iterations)
+Benchmarking Verilog_Test/Index_Generation/height=10,pre_n=1024,index=42: Analyzing
+Verilog_Test/Index_Generation/height=10,pre_n=1024,index=42
+                        time:   [403.15 µs 411.09 µs 419.29 µs]
+                        thrpt:  [2.3850 Kelem/s 2.4326 Kelem/s 2.4804 Kelem/s]
+Found 2 outliers among 10 measurements (20.00%)
+  1 (10.00%) low mild
+  1 (10.00%) high mild
+Benchmarking Verilog_Test/Index_Verification/height=10,pre_n=1024,index=42
+Benchmarking Verilog_Test/Index_Verification/height=10,pre_n=1024,index=42: Warming up for 3.0000 s
+Benchmarking Verilog_Test/Index_Verification/height=10,pre_n=1024,index=42: Collecting 10 samples in estimated 5.0580 s (220 iterations)
+Benchmarking Verilog_Test/Index_Verification/height=10,pre_n=1024,index=42: Analyzing
+Verilog_Test/Index_Verification/height=10,pre_n=1024,index=42
+                        time:   [22.949 ms 22.952 ms 22.956 ms]
+                        thrpt:  [43.562  elem/s 43.570  elem/s 43.575  elem/s]
+Append_proof_size = 2616 bytes; Digest_size = 312 bytes; idx = TreeIndex { height: 10, path: [255, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+Lookup_proof_size = 2624 bytes; Digest_size = 312 bytes; idx = TreeIndex { height: 10, path: [255, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+Benchmarking Verilog_Test/Append_Process/height=11,pre_n=2048,log=11
+Benchmarking Verilog_Test/Append_Process/height=11,pre_n=2048,log=11: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 26.8s.
+Benchmarking Verilog_Test/Append_Process/height=11,pre_n=2048,log=11: Collecting 10 samples in estimated 26.775 s (10 iterations)
+Benchmarking Verilog_Test/Append_Process/height=11,pre_n=2048,log=11: Analyzing
+Verilog_Test/Append_Process/height=11,pre_n=2048,log=11
+                        time:   [1.7166 s 1.7176 s 1.7186 s]
+                        thrpt:  [1.1917 Kelem/s 1.1924 Kelem/s 1.1931 Kelem/s]
+Benchmarking Verilog_Test/Append_One/height=11,log=11
+Benchmarking Verilog_Test/Append_One/height=11,log=11: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 26.8s.
+Benchmarking Verilog_Test/Append_One/height=11,log=11: Collecting 10 samples in estimated 26.750 s (10 iterations)
+Benchmarking Verilog_Test/Append_One/height=11,log=11: Analyzing
+Verilog_Test/Append_One/height=11,log=11
+                        time:   [2.1199 ms 2.2263 ms 2.3393 ms]
+                        thrpt:  [427.48  elem/s 449.17  elem/s 471.72  elem/s]
+Benchmarking Verilog_Test/Append_100/height=11,log=11,pre_n=2048
+Benchmarking Verilog_Test/Append_100/height=11,log=11,pre_n=2048: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 26.8s.
+Benchmarking Verilog_Test/Append_100/height=11,log=11,pre_n=2048: Collecting 10 samples in estimated 26.781 s (10 iterations)
+Benchmarking Verilog_Test/Append_100/height=11,log=11,pre_n=2048: Analyzing
+Verilog_Test/Append_100/height=11,log=11,pre_n=2048
+                        time:   [89.197 ms 90.314 ms 92.472 ms]
+                        thrpt:  [1.0814 Kelem/s 1.1072 Kelem/s 1.1211 Kelem/s]
+Found 2 outliers among 10 measurements (20.00%)
+  2 (20.00%) high severe
+Benchmarking Verilog_Test/Append_Verification/height=11
+Benchmarking Verilog_Test/Append_Verification/height=11: Warming up for 3.0000 s
+Benchmarking Verilog_Test/Append_Verification/height=11: Collecting 10 samples in estimated 5.1076 s (220 iterations)
+Benchmarking Verilog_Test/Append_Verification/height=11: Analyzing
+Verilog_Test/Append_Verification/height=11
+                        time:   [23.242 ms 23.244 ms 23.244 ms]
+                        thrpt:  [43.022  elem/s 43.023  elem/s 43.025  elem/s]
+Benchmarking Verilog_Test/Index_Generation/height=11,pre_n=2048,index=42
+Benchmarking Verilog_Test/Index_Generation/height=11,pre_n=2048,index=42: Warming up for 3.0000 s
+
+Warning: Unable to complete 10 samples in 5.0s. You may wish to increase target time to 26.8s.
+Benchmarking Verilog_Test/Index_Generation/height=11,pre_n=2048,index=42: Collecting 10 samples in estimated 26.835 s (10 iterations)
+Benchmarking Verilog_Test/Index_Generation/height=11,pre_n=2048,index=42: Analyzing
+Verilog_Test/Index_Generation/height=11,pre_n=2048,index=42
+                        time:   [1.0062 ms 1.2144 ms 1.5232 ms]
+                        thrpt:  [656.50  elem/s 823.42  elem/s 993.82  elem/s]
+Found 2 outliers among 10 measurements (20.00%)
+  1 (10.00%) high mild
+  1 (10.00%) high severe
+Benchmarking Verilog_Test/Index_Verification/height=11,pre_n=2048,index=42
+Benchmarking Verilog_Test/Index_Verification/height=11,pre_n=2048,index=42: Warming up for 3.0000 s
+Benchmarking Verilog_Test/Index_Verification/height=11,pre_n=2048,index=42: Collecting 10 samples in estimated 5.0638 s (220 iterations)
+Benchmarking Verilog_Test/Index_Verification/height=11,pre_n=2048,index=42: Analyzing
+Verilog_Test/Index_Verification/height=11,pre_n=2048,index=42
+                        time:   [22.981 ms 22.993 ms 23.022 ms]
+                        thrpt:  [43.436  elem/s 43.491  elem/s 43.513  elem/s]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high severe
+Append_proof_size = 2776 bytes; Digest_size = 312 bytes; idx = TreeIndex { height: 11, path: [255, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+Lookup_proof_size = 2784 bytes; Digest_size = 312 bytes; idx = TreeIndex { height: 11, path: [255, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+
+
+
+PS:
+
+Read file <verilog_bench_259566.err> for stderr output of this job.
+
