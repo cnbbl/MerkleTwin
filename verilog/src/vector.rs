@@ -462,6 +462,19 @@ where
     acc.into_affine() // 回到 Affine
 }
 
+pub fn add_proof<G>(
+    pre_proof: &EvaluationProof<G>,
+    proof_acc: &EvaluationProof<G>,
+) -> EvaluationProof<G>
+where
+    G: Pairing,
+    G::ScalarField: PrimeField + One,
+{
+    let one = G::ScalarField::one();
+    let out_affine = add_scaled_affine(&pre_proof.0, &proof_acc.0, 1, &one);
+    EvaluationProof { 0: out_affine }
+}
+
 pub fn adjust_proof_with_u<G: Pairing>(
     pi: &EvaluationProof<G>,
     u_i: &Commitment<G>,

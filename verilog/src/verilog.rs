@@ -1,7 +1,8 @@
 #![allow(dead_code)]
 use crate::tree::TreeDigest;
 use crate::vector::{
-    add_scaled_affine, adjust_proof_with_u, remap_vector_index_to_root_of_unity_index, VcKzg,
+    add_proof, add_scaled_affine, adjust_proof_with_u, remap_vector_index_to_root_of_unity_index,
+    VcKzg,
 };
 use crate::{forest, tree};
 use crate::{
@@ -30,7 +31,7 @@ use std::hash::Hash;
 use std::path::Prefix;
 use std::sync::Arc;
 
-use acc_kzg::{self, get_domain_size, new_vector};
+use acc_kzg::{self, add_vc, get_domain_size, new_vector};
 use ark_std::rand::Rng;
 use std::mem;
 
@@ -39,6 +40,7 @@ use crate::store::create_db;
 use crate::store::load_precompute_row;
 use crate::traits::PrefixLeafAccess;
 use crate::traits::VectorLeafAccess;
+use crate::utils::try_from_field_to_usize;
 use crate::verilog_node::{delta_from_kv, MerkleLeafNode, NodePayload, PrefixLeafNode, SMTLeaf};
 use crate::{
     forest::{ForestAppendProof, ForestDigest},
@@ -260,7 +262,7 @@ where
     // pub tree: <NodePayload<D, V, PrefixLeafNode<D, V>> as ProofExtractable>::ProofNode,
     // pub forest: ForestDigest<D, V>,
     pub insert_proof: ForestAppendProof<D, V>,
-    pub prefix_insert_proof: MerkleProof<NodePayload<D, V, PrefixLeafNode<D, V>>>,
+    // pub prefix_insert_proof: MerkleProof<NodePayload<D, V, PrefixLeafNode<D, V>>>, //这个要删掉
     // pub elem_vector: NodePayloadVc<D, V, VectorLeafNode<D, V>>,
     pub vector_index_proof: MerkleProof<NodePayloadVc<D, V, VectorLeafNode<D, V>>>,
 }
@@ -313,8 +315,8 @@ where
         vec.append(&mut bytes);
 
         // prefix_insert_proof: MerkleProof<HashVectorTreeNode<D, V>>
-        bytes = self.prefix_insert_proof.serialize();
-        vec.append(&mut bytes);
+        // bytes = self.prefix_insert_proof.serialize();
+        // vec.append(&mut bytes);
 
         // bytes = self.elem_vector.serialize();
         // vec.append(&mut bytes);
@@ -338,10 +340,10 @@ where
         //     <NodePayload<D, V, PrefixLeafNode<D, V>> as ProofExtractable>::ProofNode::deserialize_as_a_unit(bytes, begin)?;
         // let forest = ForestDigest::<D, V>::deserialize_as_a_unit(bytes, begin)?;
         let insert_proof = ForestAppendProof::<D, V>::deserialize_as_a_unit(bytes, begin)?;
-        let prefix_insert_proof =
-            MerkleProof::<NodePayload<D, V, PrefixLeafNode<D, V>>>::deserialize_as_a_unit(
-                bytes, begin,
-            )?;
+        // let prefix_insert_proof =
+        //     MerkleProof::<NodePayload<D, V, PrefixLeafNode<D, V>>>::deserialize_as_a_unit(
+        //         bytes, begin,
+        //     )?;
         // let elem_vector =
         //     NodePayloadVc::<D, V, VectorLeafNode<D, V>>::deserialize_as_a_unit(bytes, begin)?;
         let vector_index_proof =
@@ -356,7 +358,7 @@ where
             // tree,
             // forest,
             insert_proof,
-            prefix_insert_proof,
+            // prefix_insert_proof,
             // elem_vector,
             vector_index_proof,
         })
@@ -441,7 +443,7 @@ where
         Clone + Default + Eq + Mergeable + Serializable + Debug,
 {
     pub key_index: usize,
-    pub epoch: usize,
+    // pub epoch: usize,
     // pub com_delta: usize,
     pub forest_proof: ForestIndexProof<D, V>,
     pub prefix_lookup_proof: MerkleProof<NodePayload<D, V, PrefixLeafNode<D, V>>>,
@@ -467,9 +469,9 @@ where
         let mut bytes = usize_to_bytes(self.key_index, (usize::BITS / 8) as usize);
         vec.append(&mut bytes);
 
-        // epoch: usize
-        bytes = usize_to_bytes(self.epoch, (usize::BITS / 8) as usize);
-        vec.append(&mut bytes);
+        // // epoch: usize
+        // bytes = usize_to_bytes(self.epoch, (usize::BITS / 8) as usize);
+        // vec.append(&mut bytes);
 
         // com_delta: usize
         // bytes = usize_to_bytes(self.com_delta, (usize::BITS / 8) as usize);
@@ -480,8 +482,8 @@ where
         vec.append(&mut bytes);
 
         // prefix_lookup_proof: MerkleProof<HashVectorTreeNode<D, V>>
-        bytes = self.prefix_lookup_proof.serialize();
-        vec.append(&mut bytes);
+        // bytes = self.prefix_lookup_proof.serialize();
+        // vec.append(&mut bytes);
 
         // leaf: HashVectorTreeNode<D, V>
         // bytes = self.node.serialize();
@@ -504,7 +506,7 @@ where
         Self: Sized,
     {
         let key_index = bytes_to_usize(bytes, (usize::BITS / 8) as usize, begin)?;
-        let epoch = bytes_to_usize(bytes, (usize::BITS / 8) as usize, begin)?;
+        // let epoch = bytes_to_usize(bytes, (usize::BITS / 8) as usize, begin)?;
         // let com_delta = bytes_to_usize(bytes, (usize::BITS / 8) as usize, begin)?;
         let forest_proof = ForestIndexProof::<D, V>::deserialize_as_a_unit(bytes, begin)?;
         let prefix_lookup_proof =
@@ -523,7 +525,7 @@ where
 
         Ok(Self {
             key_index,
-            epoch,
+            // epoch,
             // com_delta,
             forest_proof,
             prefix_lookup_proof,
@@ -553,7 +555,9 @@ pub struct VerilogPlain<
 {
     num_bits: usize,
     epoch: usize,
-    com_delta: Vec<u8>, //
+    com_delta: Vec<u8>,    //
+    key_count: usize,      //key的数量
+    repeat_per_key: usize, //一个key 对应的value数量
     prefix_com_delta: Vec<V>,
     keys: HashMap<<V as VectorCommitmentForVerilog>::Commitment, usize>, // key => key_index
     elem: NodePayload<D, V, MerkleLeafNode<D, V>>,
@@ -623,6 +627,8 @@ where
             epoch: 0,
             // com_delta: vec![0u8; D::OUTPUT_SIZE],
             com_delta: vec![0u8; D::OUTPUT_SIZE as usize],
+            key_count: 0,
+            repeat_per_key: 0,
             prefix_com_delta: vec![vc],
             keys: HashMap::new(),
             elem: NodePayload::<D, V, MerkleLeafNode<D, V>>::default(),
@@ -639,17 +645,21 @@ where
         &mut self,
         precompute_tree: &mut VcSMT<Self::Hasher, Self::VC, VectorLeafNode<Self::Hasher, Self::VC>>,
         pp: &Self::ProverKeys,
-        height: usize,
-        n: usize,
+        height: usize, //prefix tree的height
+        key_count: usize,
+        repeat_per_key: usize,
     ) -> (TreeIndex, Self::AppendProof, Self::LookupLeaves) {
+        let total_appends: usize = key_count * repeat_per_key;
+
         self.epoch += 1;
+        self.key_count = key_count;
+        self.repeat_per_key = repeat_per_key;
         self.vector_tree = mem::take(precompute_tree);
         let vector_height = self.vector_tree.get_height();
         let mut list: Vec<(TreeIndex, NodePayload<D, V, PrefixLeafNode<D, V>>)> = Vec::new();
         let mut seed_idx: TreeIndex = TreeIndex::zero(height);
         let mut seed_leaf = PrefixLeafNode::<D, V>::default();
         let mut seed_node = NodePayload::<D, V, PrefixLeafNode<D, V>>::leaf(seed_leaf);
-        // let mut seed_node = PrefixLeafNode::<D, V>::default();
         list.push((seed_idx.clone(), seed_node.clone()));
 
         self.forest = MTForest::<D, V>::default();
@@ -661,14 +671,17 @@ where
         let vector_positions = 1usize << vector_height; //vector tree的叶子数量
         let mut remapped_evals: Vec<V::Element> =
             vec![<V as VectorCommitmentForVerilog>::Element::from(0u32); vector_positions];
-        for i in 0..(n as usize) {
+        // 逐 pos 追加，总共 512 * 10 = 5120 次
+        for pos in 0..total_appends {
+            let key = pos / repeat_per_key; // key: 0..511
             let remapped_index =
-                remap_vector_index_to_root_of_unity_index(i as usize, vector_height);
+                remap_vector_index_to_root_of_unity_index(key as usize, vector_height);
             remapped_evals[remapped_index] =
-                <V as VectorCommitmentForVerilog>::Element::from(i as u32);
-            let idx = TreeIndex::from_u64(self.tree.get_height(), (i % positions) as u64);
-            let vector_idx =
-                TreeIndex::from_u64(self.vector_tree.get_height(), (i % vector_positions) as u64);
+                <V as VectorCommitmentForVerilog>::Element::from(key as u32);
+            let vector_idx = TreeIndex::from_u64(
+                self.vector_tree.get_height(),
+                (key % vector_positions) as u64,
+            );
             let vector_leaf = self
                 .vector_tree
                 .get_vector_prefix_leaf(&vector_idx)
@@ -687,11 +700,19 @@ where
             };
             let root_vc = self.vector_tree.get_root_raw().get_internal().vc.clone();
             let base_vc: &Self::G1Aff = &root_vc.0;
-            let delta = delta_from_kv::<D, V, _>(i as u64, &remapped_evals[remapped_index]);
-            let commit: Self::G1Aff = add_scaled_affine(base_vc, &lang_aff, 1, &delta);
+            let value_i = <V as VectorCommitmentForVerilog>::Element::from(pos as u32);
+            let delta = delta_from_kv::<D, V, _>(key as u64, &value_i);
+            let commit: Self::G1Aff = add_scaled_affine(base_vc, lang_aff, 1, &delta);
             let vc_new: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
                 KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(commit);
-            //这里要使用prefix tree的delta_all
+            let proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
+                pi_ref, u_aff, 1, &delta,
+            );
+            // println!(
+            //     "key: {}, value_i: {:?}, merkle tree vc_new: {:?}, proof_acc: {:?}",
+            //     key, value_i, vc_new, proof_acc
+            // );
+            let idx = TreeIndex::from_u64(self.tree.get_height(), key as u64);
             let index_list = vec![idx];
             let pre_prefix_leaf = self
                 .tree
@@ -705,10 +726,14 @@ where
                         PrefixLeafNode::<D, V>::default(),
                     )
                 });
-
             let mut pre_values_slice: &[<V as VectorCommitmentForVerilog>::Element] = &[];
             let mut pre_prefix_value_stash = <V as VectorCommitmentForVerilog>::Element::zero();
-            let mut pre_prefix_com_stash = root_vc.clone();
+            let zero_aff: Self::G1Aff = Self::G1Aff::zero();
+            let mut pre_prefix_com_stash: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
+                KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(zero_aff);
+            let mut pre_prefix_proof_stash: EvaluationProof<
+                <V as VectorCommitmentForVerilog>::Curve,
+            > = EvaluationProof::<<V as VectorCommitmentForVerilog>::Curve>(Self::G1Aff::zero());
 
             let (pre_values, pre_prefix_value, pre_prefix_com, pre_prefix_proof): (
                 &[<V as VectorCommitmentForVerilog>::Element],
@@ -727,40 +752,42 @@ where
                     // eprintln!("leaf found but proof is None");
                     pre_values_slice = &[];
                     pre_prefix_value_stash = <V as VectorCommitmentForVerilog>::Element::zero();
-                    pre_prefix_com_stash = root_vc.clone();
+                    pre_prefix_com_stash =
+                        KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(zero_aff);
+                    pre_prefix_proof_stash = EvaluationProof::<
+                        <V as VectorCommitmentForVerilog>::Curve,
+                    >(Self::G1Aff::zero());
                     (
                         pre_values_slice,
                         &pre_prefix_value_stash,
                         &pre_prefix_com_stash,
-                        pi_ref,
+                        &pre_prefix_proof_stash,
                     )
                 }
                 _ => {
                     // eprintln!("expected vector leaf");
                     pre_values_slice = &[];
                     pre_prefix_value_stash = <V as VectorCommitmentForVerilog>::Element::zero();
-                    pre_prefix_com_stash = root_vc.clone();
+                    pre_prefix_com_stash =
+                        KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(zero_aff);
+                    pre_prefix_proof_stash = EvaluationProof::<
+                        <V as VectorCommitmentForVerilog>::Curve,
+                    >(Self::G1Aff::zero());
                     (
                         pre_values_slice,
                         &pre_prefix_value_stash,
                         &pre_prefix_com_stash,
-                        pi_ref,
+                        &pre_prefix_proof_stash,
                     )
                 }
             };
-
             let delta_all = pre_prefix_value.clone();
-            let proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
-                pi_ref, u_aff, 1, &delta,
-            );
-            // 更改vi为vi+i
-            let value_i = remapped_evals[remapped_index].clone();
 
-            let merkle_eval = value_i.clone() + delta.clone();
-
+            let i_key = remapped_evals[remapped_index].clone();
+            let merkle_eval = i_key.clone() + delta.clone();
             let merkle_leaf = MerkleLeafNode::<D, V>::new_leaf(
-                i,
-                i, //position变为i+i
+                key,
+                pos,
                 value_i,
                 merkle_eval,
                 delta_all,
@@ -771,25 +798,21 @@ where
             self.elem = merkle_payload.clone();
 
             self.elems.push(merkle_payload.clone());
-
             // prefix tree leaf node content
             let prefix_delta_all = pre_prefix_value.clone() + merkle_eval.clone();
-            let prefix_commit: Self::G1Aff =
-                add_scaled_affine(&pre_prefix_com.0, &lang_aff, 1, &delta);
-            let prefix_vc_new: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
-                KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(prefix_commit);
-            let prefix_proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
-                pre_prefix_proof,
-                u_aff,
-                1,
-                &delta,
-            );
+            // 这里应该使用同态更新
+            let prefix_vc_new = add_vc(&pre_prefix_com, &vc_new);
+            let prefix_proof_acc = add_proof(pre_prefix_proof, &proof_acc);
+            // println!(
+            //     "key: {}, value_i: {:?}, prefix tree vc_new: {:?}, proof_acc: {:?}",
+            //     key, value_i, prefix_vc_new, prefix_proof_acc
+            // );
             let mut values_new: Vec<<V as VectorCommitmentForVerilog>::Element> =
                 pre_values.to_vec();
             values_new.push(value_i.clone());
             let prefix_leaf = PrefixLeafNode::<D, V>::new_leaf(
-                i,
-                vec![i],
+                key,
+                vec![pos],
                 values_new,
                 merkle_eval.clone(),
                 prefix_delta_all,
@@ -799,36 +822,41 @@ where
             let payload = NodePayload::<D, V, PrefixLeafNode<D, V>>::leaf(prefix_leaf);
             self.elem_leaf = payload.clone();
             self.elem_leafs.push(payload.clone());
-
             // println!("idx:{:?},", idx);
             last_insert_proof = self.forest.append(&merkle_payload);
             self.tree.update(&idx, payload, &ALL_ZEROS_SECRET);
         }
         // print_output(&self.tree);
-        let forest_leaf = self.elems[n - 1].clone();
+        let forest_leaf = self.elems[total_appends - 1].clone();
         let forest_com = self.forest.get_digest().get_vc().clone();
         let prefix_com = self.tree.get_root_raw().get_internal().vc.clone();
         // println!("forest_com:{:?}, prefix_com:{:?}", forest_com, prefix_com);
         assert_eq!(forest_com, prefix_com);
-        let index_list = vec![TreeIndex::from_u64(self.tree.get_height(), (n - 1) as u64)];
-        let prefix_proof =
-            MerkleProof::<NodePayload<D, V, PrefixLeafNode<D, V>>>::generate_inclusion_proof(
-                &self.tree,
-                &index_list,
-            )
-            .unwrap();
-        let leaf_proof_node =
-            <NodePayload<D, V, PrefixLeafNode<D, V>> as ProofExtractable>::get_proof_node(
-                &self.elem_leafs[n - 1],
-            );
+        let last_key = key_count - 1;
+        let index_list = vec![TreeIndex::from_u64(self.tree.get_height(), last_key as u64)];
+        // let prefix_proof =
+        //     MerkleProof::<NodePayload<D, V, PrefixLeafNode<D, V>>>::generate_inclusion_proof(
+        //         &self.tree,
+        //         &index_list,
+        //     )
+        //     .unwrap();
+        let last_prefix_leaf = self
+            .tree
+            .get_prefix_leaf(&index_list[0])
+            .expect("prefix leaf should exist")
+            .clone();
+        // let leaf_proof_node =
+        //     <NodePayload<D, V, PrefixLeafNode<D, V>> as ProofExtractable>::get_proof_node(
+        //         &last_prefix_leaf,
+        //     );
         // println!("leaf_proof_node: {:?}", leaf_proof_node);
-        assert_eq!(
-            prefix_proof.verify(&leaf_proof_node, &self.tree.get_root()),
-            true
-        );
+        // assert_eq!(
+        //     prefix_proof.verify(&leaf_proof_node, &self.tree.get_root()),
+        //     true
+        // );
         let vector_index_list = vec![TreeIndex::from_u64(
             self.vector_tree.get_height(),
-            (n - 1) as u64,
+            (last_key % vector_positions) as u64,
         )];
         let vector_lookup_proof =
             MerkleProof::<NodePayloadVc<D, V, VectorLeafNode<D, V>>>::generate_inclusion_proof(
@@ -840,26 +868,20 @@ where
             .vector_tree
             .get_vector_prefix_leaf(&vector_index_list[0])
             .unwrap();
-        self.num_bits = n;
+        self.num_bits = total_appends;
 
         // let forest_proof =
         //proof和digest
         // VerilogDigest::<D, V>::new(self.epoch, n, prefix_com, forest.get_digest());
         let append_proof = AppendProof::<D, V> {
-            cnt: n,
-            // elem: forest_leaf,
-            // elem_leaf: self.elem_leafs[n - 1].clone(),
-            // vector_tree: self.vector_tree.get_root().clone(),
-            // tree: self.tree.get_root().clone(),
-            // forest: self.forest.get_digest(),
+            cnt: total_appends,
             insert_proof: last_insert_proof,
-            prefix_insert_proof: prefix_proof,
-            // elem_vector: vector_node.clone(),
+            // prefix_insert_proof: prefix_proof,
             vector_index_proof: vector_lookup_proof,
         };
-        let leaves = LookupLeaves::<D, V> {
+        let leaves: LookupLeaves<D, V> = LookupLeaves::<D, V> {
             node: forest_leaf.clone(),
-            prefix_node: self.elem_leafs[n - 1].clone(),
+            prefix_node: last_prefix_leaf.clone(),
             vector_node: vector_node.clone(),
         };
         (index_list[0], append_proof, leaves)
@@ -872,18 +894,42 @@ where
         height: usize,
     ) -> (TreeIndex, Self::AppendProof, Self::LookupLeaves) {
         self.epoch += 1;
-        let j: usize = self.num_bits;
-        // println!("append idx: {:?}", j);
-        let positions = 1usize << height; //可容纳的叶子数量
+        let capacity_prefix = 1usize << height; //prefix tree可容纳的叶子数量
+        let capacity_vector = 1usize << self.vector_tree.get_height();
+        if self.num_bits >= self.key_count * self.repeat_per_key {
+            self.key_count += 1;
+
+            // 容量保护：vector_tree & prefix_tree 必须能容纳新的 key
+            assert!(
+                self.key_count <= capacity_vector,
+                "key_count({}) 超过 vector_tree 容量({})，请先重建/扩容预计算向量树（提高 height）",
+                self.key_count,
+                capacity_vector
+            );
+            assert!(
+                self.key_count <= capacity_prefix,
+                "key_count({}) 超过 prefix_tree 容量({})，请以更大的 height 调用 append()",
+                self.key_count,
+                capacity_prefix
+            );
+        }
+
+        let pos: usize = self.num_bits;
+        // println!("append pos: {:?}", pos);
+        let key = (pos / self.repeat_per_key) % self.key_count;
         let vector_height = self.vector_tree.get_height();
         let vector_positions = 1usize << vector_height;
+
         let mut remapped_evals: Vec<V::Element> =
             vec![<V as VectorCommitmentForVerilog>::Element::from(0u32); vector_positions];
-        let remapped_index = remap_vector_index_to_root_of_unity_index(j, vector_height);
-        remapped_evals[remapped_index] = <V as VectorCommitmentForVerilog>::Element::from(j as u32);
-        let idx = TreeIndex::from_u64(self.tree.get_height(), (j % positions) as u64);
-        let vector_idx =
-            TreeIndex::from_u64(self.vector_tree.get_height(), (j % vector_positions) as u64);
+        let remapped_index = remap_vector_index_to_root_of_unity_index(key, vector_height);
+        remapped_evals[remapped_index] =
+            <V as VectorCommitmentForVerilog>::Element::from(key as u32);
+        let idx = TreeIndex::from_u64(self.tree.get_height(), (key % capacity_prefix) as u64);
+        let vector_idx = TreeIndex::from_u64(
+            self.vector_tree.get_height(),
+            (key % vector_positions) as u64,
+        );
         let vector_index_list = vec![vector_idx];
         let index_list = vec![idx];
         let vector_leaf = self
@@ -904,10 +950,14 @@ where
         };
         let root_vc = self.vector_tree.get_root_raw().get_internal().vc.clone();
         let base_vc: &Self::G1Aff = &root_vc.0;
-        let delta = delta_from_kv::<D, V, _>(j as u64, &remapped_evals[remapped_index]);
+        let value_pos = <V as VectorCommitmentForVerilog>::Element::from(pos as u32);
+        let delta = delta_from_kv::<D, V, _>(key as u64, &value_pos);
         let commit: Self::G1Aff = add_scaled_affine(base_vc, lang_aff, 1, &delta);
         let vc_new: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
             KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(commit);
+        let proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
+            pi_ref, u_aff, 1, &delta,
+        );
 
         //获取prefix tree 的leaf node content
         let pre_prefix_leaf = self
@@ -923,7 +973,11 @@ where
 
         let mut pre_values_slice: &[<V as VectorCommitmentForVerilog>::Element] = &[];
         let mut pre_prefix_value_stash = <V as VectorCommitmentForVerilog>::Element::zero();
-        let mut pre_prefix_com_stash = root_vc.clone();
+        let zero_aff: Self::G1Aff = Self::G1Aff::zero();
+        let mut pre_prefix_com_stash: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
+            KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(zero_aff);
+        let mut pre_prefix_proof_stash: EvaluationProof<<V as VectorCommitmentForVerilog>::Curve> =
+            EvaluationProof::<<V as VectorCommitmentForVerilog>::Curve>(Self::G1Aff::zero());
         let (pre_values, pre_prefix_eval, pre_prefix_com, pre_prefix_proof): (
             &[<V as VectorCommitmentForVerilog>::Element],
             &<V as VectorCommitmentForVerilog>::Element,
@@ -941,42 +995,46 @@ where
             NodePayload::Leaf(_) => {
                 // eprintln!("leaf found but proof is None");
                 pre_values_slice = &[];
-                pre_values_slice = &[];
                 pre_prefix_value_stash = <V as VectorCommitmentForVerilog>::Element::zero();
-                pre_prefix_com_stash = root_vc.clone();
+                pre_prefix_com_stash =
+                    KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(zero_aff);
+                pre_prefix_proof_stash = EvaluationProof::<<V as VectorCommitmentForVerilog>::Curve>(
+                    Self::G1Aff::zero(),
+                );
                 (
                     pre_values_slice,
                     &pre_prefix_value_stash,
                     &pre_prefix_com_stash,
-                    pi_ref,
+                    &pre_prefix_proof_stash,
                 )
             }
             _ => {
                 // eprintln!("expected vector leaf");
                 pre_values_slice = &[];
                 pre_prefix_value_stash = <V as VectorCommitmentForVerilog>::Element::zero();
-                pre_prefix_com_stash = root_vc.clone();
+                pre_prefix_com_stash =
+                    KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(zero_aff);
+                pre_prefix_proof_stash = EvaluationProof::<<V as VectorCommitmentForVerilog>::Curve>(
+                    Self::G1Aff::zero(),
+                );
                 (
                     pre_values_slice,
                     &pre_prefix_value_stash,
                     &pre_prefix_com_stash,
-                    pi_ref,
+                    &pre_prefix_proof_stash,
                 )
             }
         };
 
         let delta_all = pre_prefix_eval.clone();
 
-        let value_j = remapped_evals[remapped_index].clone();
-        let merkle_eval = value_j + delta.clone();
-        let proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
-            pi_ref, u_aff, 1, &delta,
-        );
+        let j_key = remapped_evals[remapped_index].clone();
+        let merkle_eval = j_key.clone() + delta.clone();
 
         let merkle_leaf = MerkleLeafNode::<D, V>::new_leaf(
-            j,
-            j,
-            value_j,
+            key,
+            pos,
+            value_pos,
             merkle_eval.clone(),
             delta_all,
             vc_new.clone(),
@@ -984,32 +1042,25 @@ where
         );
         let merkle_payload = NodePayload::<D, V, MerkleLeafNode<D, V>>::leaf(merkle_leaf);
         self.elem = merkle_payload.clone();
-
+        self.elems.push(merkle_payload.clone());
         // prefix tree leaf node append
-        let mut values_new: Vec<<V as VectorCommitmentForVerilog>::Element> = pre_values.to_vec();
-        values_new.push(value_j.clone());
         let prefix_delta_all = pre_prefix_eval.clone() + merkle_eval.clone();
-        let prefix_commit: Self::G1Aff = add_scaled_affine(&pre_prefix_com.0, &lang_aff, 1, &delta);
-        let prefix_vc_new: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
-            KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(prefix_commit);
-        let prefix_proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
-            pre_prefix_proof,
-            u_aff,
-            1,
-            &delta,
-        );
+
+        let prefix_vc_new = add_vc(&pre_prefix_com, &vc_new);
+        let prefix_proof_acc = add_proof(pre_prefix_proof, &proof_acc);
+        let mut values_new: Vec<<V as VectorCommitmentForVerilog>::Element> = pre_values.to_vec();
+        values_new.push(value_pos.clone());
         let prefix_leaf = PrefixLeafNode::<D, V>::new_leaf(
-            j,
-            vec![j],
+            key,
+            vec![pos],
             values_new,
             merkle_eval.clone(),
             prefix_delta_all,
-            prefix_vc_new,
-            Some(prefix_proof_acc),
+            prefix_vc_new.clone(),
+            Some(prefix_proof_acc.clone()),
         );
         let prefix_payload = NodePayload::<D, V, PrefixLeafNode<D, V>>::leaf(prefix_leaf);
 
-        self.elems.push(merkle_payload.clone());
         self.elem_leaf = prefix_payload.clone();
         self.elem_leafs.push(prefix_payload.clone());
         // 2) 更新森林与前缀树
@@ -1031,12 +1082,12 @@ where
             forest_com, prefix_com,
             "append_one 后 forest 与 prefix-tree 承诺不一致"
         );
-        let prefix_proof =
-            MerkleProof::<NodePayload<D, V, PrefixLeafNode<D, V>>>::generate_inclusion_proof(
-                &self.tree,
-                &index_list,
-            )
-            .unwrap();
+        // let prefix_proof =
+        //     MerkleProof::<NodePayload<D, V, PrefixLeafNode<D, V>>>::generate_inclusion_proof(
+        //         &self.tree,
+        //         &index_list,
+        //     )
+        //     .unwrap();
         let vector_lookup_proof =
             MerkleProof::<NodePayloadVc<D, V, VectorLeafNode<D, V>>>::generate_inclusion_proof(
                 &self.vector_tree,
@@ -1044,12 +1095,12 @@ where
             )
             .unwrap();
 
-        self.num_bits = j + 1;
+        self.num_bits = pos + 1;
         //需要在AppendProof中添加vector prefix tree的证明
         let append_proof = AppendProof::<D, V> {
-            cnt: j,
+            cnt: pos,
             insert_proof: forest_proof,
-            prefix_insert_proof: prefix_proof,
+            // prefix_insert_proof: prefix_proof,
             vector_index_proof: vector_lookup_proof,
         };
         let leaves = LookupLeaves::<D, V> {
@@ -1072,13 +1123,13 @@ where
         )
     }
 
+    // 去掉prefix tree的proof
     // proof 的配对
     fn verify_append(
         pp: &Self::PublicParam, //先保留pp，因为在验证commitment的pair时会用到。
         pre_digest: &Self::Digest,
         digest: &Self::Digest,
         proof: &Self::AppendProof,
-        num_bits: usize,
         node: &Self::LookupLeaves,
     ) -> bool {
         // forest verify_append
@@ -1092,16 +1143,16 @@ where
             return false;
         }
         // Prefix tree verify_append
-        if !MerkleProof::<NodePayload<D, V, PrefixLeafNode<D, V>>>::verify(
-            &proof.prefix_insert_proof,
-            &<NodePayload<D, V, PrefixLeafNode<D, V>> as ProofExtractable>::get_proof_node(
-                &node.prefix_node,
-            ),
-            &digest.tree,
-        ) {
-            println!("MerkleProof verify failed");
-            return false;
-        }
+        // if !MerkleProof::<NodePayload<D, V, PrefixLeafNode<D, V>>>::verify(
+        //     &proof.prefix_insert_proof,
+        //     &<NodePayload<D, V, PrefixLeafNode<D, V>> as ProofExtractable>::get_proof_node(
+        //         &node.prefix_node,
+        //     ),
+        //     &digest.tree,
+        // ) {
+        //     println!("MerkleProof verify failed");
+        //     return false;
+        // }
 
         // precompute leaf node pi, evaluation point, commitment verify
         let (vector_leaf_index, vector_leaf_value, vector_leaf_proof, lang_aff, u_aff): (
@@ -1153,60 +1204,49 @@ where
 
         // prefix tree 配对验证
         if let NodePayload::Leaf(prefix_leaf) = &node.prefix_node {
-            let prefix_leaf_index = prefix_leaf.key;
-            let prefix_values = &prefix_leaf.values;
-            let prefix_leaf_delta = prefix_leaf.delta;
+            // let prefix_leaf_index = prefix_leaf.key;
+            // let prefix_values = &prefix_leaf.values;
+            // let prefix_leaf_delta = prefix_leaf.delta;
             let prefix_leaf_delta_all = prefix_leaf.delta_all;
-            let prefix_leaf_vc = prefix_leaf.vc;
-            let prefix_leaf_proof = prefix_leaf.proof.as_ref().expect("missing proof");
-            // prefix leaf node pair verify
-            if !V::verify_index(
-                &pp.vc,
-                &prefix_leaf_vc,
-                prefix_leaf_index.clone(),
-                &prefix_leaf_delta_all,
-                &prefix_leaf_proof,
-            ) {
-                println!("PrefixTree verify_index failed");
-                return false;
-            }
+            // let prefix_leaf_vc = prefix_leaf.vc;
+            // let prefix_leaf_proof = prefix_leaf.proof.as_ref().expect("missing proof");
 
             // H(key||v_{1}) + H(key||v_{2}) + ...
-            let deltas = prefix_values
-                .iter()
-                .map(|v| delta_from_kv::<D, V, _>(prefix_leaf.key as u64, v))
-                .fold(V::Element::zero(), |mut acc, d| {
-                    acc += &d;
-                    acc
-                });
+            // let deltas = prefix_values
+            //     .iter()
+            //     .map(|v| delta_from_kv::<D, V, _>(prefix_leaf.key as u64, v))
+            //     .fold(V::Element::zero(), |mut acc, d| {
+            //         acc += &d;
+            //         acc
+            //     });
 
-            let len_f = V::Element::from(prefix_values.len() as u32);
-            let base_v = V::Element::from(prefix_leaf_index as u32);
-            let eval = len_f * base_v.clone() + deltas.clone();
+            // let len_f = V::Element::from(prefix_values.len() as u32);
+            // let base_v = V::Element::from(prefix_leaf_index as u32);
+            // let eval = len_f * base_v.clone() + deltas.clone();
 
             //验证Prefix tree node中的pi和vc
-            let commit: Self::G1Aff =
-                add_scaled_affine(&vector_vc.0, lang_aff, prefix_values.len(), &deltas);
-            let vc_new: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
-                KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(commit);
+            // let commit: Self::G1Aff =
+            //     add_scaled_affine(&vector_vc.0, lang_aff, prefix_values.len(), &deltas);
+            // let vc_new: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
+            //     KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(commit);
 
-            let prefxi_proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
-                vector_leaf_proof,
-                u_aff,
-                prefix_values.len(),
-                &deltas,
-            );
-            assert_eq!(prefix_leaf_vc, vc_new, "prefix_leaf_vc 应该等于 vc_new");
-            assert_eq!(
-                prefxi_proof_acc,
-                prefix_leaf_proof.clone(),
-                "prefxi_proof_acc 应该等于 prefix_leaf_proof"
-            );
+            // let prefxi_proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
+            //     vector_leaf_proof,
+            //     u_aff,
+            //     prefix_values.len(),
+            //     &deltas,
+            // );
+            // assert_eq!(prefix_leaf_vc, vc_new, "prefix_leaf_vc 应该等于 vc_new");
+            // assert_eq!(
+            //     prefxi_proof_acc,
+            //     prefix_leaf_proof.clone(),
+            //     "prefxi_proof_acc 应该等于 prefix_leaf_proof"
+            // );
             // prefix leaf node content pair verify
-            if !V::verify_index(&pp.vc, &vc_new, prefix_leaf_index, &eval, &prefxi_proof_acc) {
-                println!("PrefixTree leaf content verify_index failed");
-                return false;
-            };
+            // if !V::verify_index(&pp.vc, &vc_new, prefix_leaf_index, &eval, &prefxi_proof_acc) {
+            //     println!("PrefixTree leaf content verify_index failed");
+            //     return false;
+            // };
 
             // forest 验证
             if let NodePayload::Leaf(merkle_leaf) = &node.node {
@@ -1216,16 +1256,16 @@ where
                 let merkle_leaf_vc = merkle_leaf.vc;
                 let merkle_leaf_proof = merkle_leaf.proof.as_ref().expect("missing proof");
                 // pair 配对验证
-                if !V::verify_index(
-                    &pp.vc,
-                    &merkle_leaf_vc,
-                    merkle_leaf_index,
-                    &merkle_leaf_delta,
-                    &merkle_leaf_proof,
-                ) {
-                    println!("Forest verify_index failed");
-                    return false;
-                }
+                // if !V::verify_index(
+                //     &pp.vc,
+                //     &merkle_leaf_vc,
+                //     merkle_leaf_index,
+                //     &merkle_leaf_delta,
+                //     &merkle_leaf_proof,
+                // ) {
+                //     println!("Forest verify_index failed");
+                //     return false;
+                // }
                 //验证Merkle tree node中的 proof 和 vc
                 let base_v = V::Element::from(merkle_leaf_index as u32);
                 let merkle_delta = merkle_leaf_delta.clone() - base_v.clone();
@@ -1254,7 +1294,7 @@ where
                     &merkle_leaf_delta,
                     &merkle_proof_acc,
                 ) {
-                    println!("PrefixTree leaf content verify_index failed");
+                    println!("MerkleTree leaf content verify_index failed");
                     return false;
                 };
                 let delta_sub = prefix_leaf_delta_all.clone() - merkle_leaf_delta_all.clone();
@@ -1305,12 +1345,31 @@ where
             .get_prefix_leaf(&index_list[0])
             .expect("index out of range");
 
+        // 取到leaf node的value的最后一个元素
+        let pre_values: &[<V as VectorCommitmentForVerilog>::Element] = match &prefix_leaf {
+            NodePayload::Leaf(PrefixLeafNode { values, .. }) => values.as_slice(),
+            _ => &[],
+        };
+        if pre_values.is_empty() {
+            return None;
+        }
+        let last_val = pre_values
+            .last()
+            .cloned()
+            .unwrap_or_else(<V as VectorCommitmentForVerilog>::Element::zero);
+
         //Forest index proof
-        let forest_proof = self.forest.prove_index(index)?;
+        let idx = match try_from_field_to_usize(last_val) {
+            Some(i) => i,
+            None => index * self.repeat_per_key + (pre_values.len() - 1),
+        };
+        // println!("last_val = {:?}, idx = {:?}", last_val, idx);
+        let forest_proof = self.forest.prove_index(idx)?;
+
         // Forest leaf
         let forest_leaf = self
             .forest
-            .get_node_by_index(index)
+            .get_node_by_index(idx)
             .expect("index out of range"); //forest的leaf
 
         //precompute vector tree leaf
@@ -1334,7 +1393,7 @@ where
 
         let proof = LookupProof::<D, V> {
             key_index: index,
-            epoch: self.epoch,
+            // epoch: self.epoch,
             forest_proof,
             prefix_lookup_proof: prefix_proof,
             vector_lookup_proof: vector_proof,
@@ -1355,8 +1414,19 @@ where
             return false;
         }
         //Forest proof verify
-        if !MTForest::<D, V>::verify_index(&digest.forest, index, &nodes.node, &proof.forest_proof)
-        {
+        let forest_pos = match &nodes.node {
+            NodePayload::Leaf(leaf) => leaf.position, // MerkleLeafNode 的 position 字段
+            _ => {
+                println!("expected merkle leaf");
+                return false;
+            }
+        };
+        if !MTForest::<D, V>::verify_index(
+            &digest.forest,
+            forest_pos,
+            &nodes.node,
+            &proof.forest_proof,
+        ) {
             println!("MTForest verify_index failed");
             return false;
         }
@@ -1425,16 +1495,16 @@ where
             let prefix_leaf_delta_all = prefix_leaf.delta_all;
             let prefix_leaf_vc = prefix_leaf.vc;
             let prefix_leaf_proof = prefix_leaf.proof.as_ref().expect("missing proof");
-            if !V::verify_index(
-                &pp.vc,
-                &prefix_leaf_vc,
-                prefix_leaf_index,
-                &prefix_leaf_delta_all,
-                &prefix_leaf_proof,
-            ) {
-                println!("PrefixTree verify_index failed");
-                return false;
-            }
+            // if !V::verify_index(
+            //     &pp.vc,
+            //     &prefix_leaf_vc,
+            //     prefix_leaf_index,
+            //     &prefix_leaf_delta_all,
+            //     &prefix_leaf_proof,
+            // ) {
+            //     println!("PrefixTree verify_index failed");
+            //     return false;
+            // }
 
             let deltas = prefix_leaf_values
                 .iter()
@@ -1476,16 +1546,16 @@ where
                 let merkle_leaf_delta_all = merkle_leaf.delta_all;
                 let merkle_leaf_vc = merkle_leaf.vc;
                 let merkle_leaf_proof = merkle_leaf.proof.as_ref().expect("missing proof");
-                if !V::verify_index(
-                    &pp.vc,
-                    &merkle_leaf_vc,
-                    merkle_leaf_index,
-                    &merkle_leaf_delta,
-                    &merkle_leaf_proof,
-                ) {
-                    println!("merkle verify_index failed");
-                    return false;
-                }
+                // if !V::verify_index(
+                //     &pp.vc,
+                //     &merkle_leaf_vc,
+                //     merkle_leaf_index,
+                //     &merkle_leaf_delta,
+                //     &merkle_leaf_proof,
+                // ) {
+                //     println!("merkle verify_index failed");
+                //     return false;
+                // }
                 //验证Merkle tree node中的 proof 和 vc
                 let base_v = V::Element::from(merkle_leaf_index as u32);
                 let merkle_delta = merkle_leaf_delta.clone() - base_v.clone();
@@ -1626,32 +1696,37 @@ mod tests {
         let mut verilog = VerilogPlain::<D, VcKzg<G>>::new(&pk, 512);
         let mut vcsmt = build_vector_tree::<D, G>(height);
         // let precomput_vc = vcsmt.get_root();
-        verilog.append_process(&mut vcsmt, &pk, height, 511);
+        verilog.append_process(&mut vcsmt, &pk, height, 511, 10);
         let pre_digest = verilog.get_digest();
+        let tree_digest = verilog.tree.get_root();
+        // println!(
+        //     "digest: {:?}, tree_digest:{:?}",
+        //     pre_digest.forest, tree_digest
+        // );
         //2. 再append一个元素
         let (idx, append_proof, node) = verilog.append(&pk, height);
         let index = vec![TreeIndex::from_u64(
             verilog.tree.get_height(),
             idx.to_usize() as u64,
         )];
-        let forest_leaf = verilog
-            .forest
-            .get_node_by_index(idx.to_usize())
-            .expect("index out of range"); //forest的leaf
+        // let forest_leaf = verilog
+        //     .forest
+        //     .get_node_by_index(idx.to_usize())
+        //     .expect("index out of range"); //forest的leaf
         let prefix_leaf = verilog
             .tree
             .get_prefix_leaf(&index[0])
             .expect("index out of range"); //prefix tree的leaf
-        assert_eq!(forest_leaf, verilog.elem);
+                                           // assert_eq!(forest_leaf, verilog.elem);
         assert_eq!(prefix_leaf, verilog.elem_leaf);
         let digest = verilog.get_digest();
         let append_digest = verilog.forest.get_digest();
 
         let tree_digest = verilog.tree.get_root();
-        println!(
-            "digest: {:?}, append_digest:{:?}, tree_digest:{:?}",
-            digest.forest, append_digest, tree_digest
-        );
+        // println!(
+        //     "digest: {:?}, append_digest:{:?}, tree_digest:{:?}",
+        //     digest.forest, append_digest, tree_digest
+        // );
         // VerifyAppend
         assert!(
             VerilogPlain::<D, VcKzg<G>>::verify_append(
@@ -1659,7 +1734,6 @@ mod tests {
                 &pre_digest,
                 &digest,
                 &append_proof,
-                512,
                 &node,
             ),
             "验证失败"

@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+use ark_ff::{BigInteger, PrimeField};
 use smtree::traits::Rand;
 
 pub fn cmp_vector(a: &Vec<u8>, b: &Vec<u8>) -> Ordering {
@@ -66,4 +67,34 @@ pub fn get_larger_hash(hash: &Vec<u8>) -> Option<Vec<u8>> {
         res[i] = 0;
     }
     None
+}
+
+// 将scalarFied转换为usize
+pub fn try_from_field_to_usize<F: PrimeField>(x: F) -> Option<usize> {
+    // 小端字节；需要把 BigInteger trait 带进作用域
+    let bytes = x.into_bigint().to_bytes_le();
+
+    #[cfg(target_pointer_width = "64")]
+    {
+        if bytes.len() <= 8 || bytes[8..].iter().all(|&b| b == 0) {
+            let mut arr = [0u8; 8];
+            let take = bytes.len().min(8);
+            arr[..take].copy_from_slice(&bytes[..take]);
+            Some(u64::from_le_bytes(arr) as usize)
+        } else {
+            None
+        }
+    }
+
+    #[cfg(target_pointer_width = "32")]
+    {
+        if bytes.len() <= 4 || bytes[4..].iter().all(|&b| b == 0) {
+            let mut arr = [0u8; 4];
+            let take = bytes.len().min(4);
+            arr[..take].copy_from_slice(&bytes[..take]);
+            Some(u32::from_le_bytes(arr) as usize)
+        } else {
+            None
+        }
+    }
 }

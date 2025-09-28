@@ -202,7 +202,8 @@ pub trait Verilog {
         precompute_tree: &mut VcSMT<Self::Hasher, Self::VC, VectorLeafNode<Self::Hasher, Self::VC>>,
         pp: &Self::ProverKeys,
         height: usize,
-        n: usize,
+        key_count: usize,
+        repeat_per_key: usize,
     ) -> (TreeIndex, Self::AppendProof, Self::LookupLeaves);
 
     fn verify_append(
@@ -210,7 +211,6 @@ pub trait Verilog {
         pre_digest: &Self::Digest,
         digest: &Self::Digest,
         proof: &Self::AppendProof,
-        num_bits: usize,
         node: &Self::LookupLeaves,
     ) -> bool;
 

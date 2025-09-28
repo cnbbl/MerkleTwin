@@ -1,28 +1,20 @@
 use acc_rsa::hash::blake3::Blake3;
-use acc_rsa::hash::{hash_to_vec, GeneralHasher};
+use acc_rsa::hash::GeneralHasher;
 use ark_bls12_381::Bls12_381;
 use ark_ec::pairing::Pairing;
-use criterion::measurement::WallTime;
 use criterion::{
     black_box, criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion, Throughput,
 };
-use rayon::result;
 use smtree::{
-    error::DecodingError,
-    index::TreeIndex,
-    pad_secret::ALL_ZEROS_SECRET,
-    proof::MerkleProof,
     traits::{InclusionProvable, Mergeable, Paddable, ProofExtractable, Rand, Serializable},
-    tree::SparseMerkleTree,
     utils::{bytes_to_usize, print_output, usize_to_bytes},
 };
-use std::collections::HashMap;
-use std::{fmt::Debug, hash::Hash};
 
 use acc_kzg::{self, get_domain_size, new_vector};
 use ark_std::rand::Rng;
+use std::{fmt::Debug, hash::Hash};
 
-use ark_ff::{BigInteger, One, PrimeField, Zero};
+use ark_ff::{PrimeField, Zero};
 use ark_poly::{EvaluationDomain, GeneralEvaluationDomain};
 use verilog::{
     forest::{ForestAppendProof, ForestDigest, ForestIndex, ForestIndexProof, MTForest},
@@ -43,24 +35,62 @@ where
     let srs_n = (1 << (max_height + 1)) + 2;
     let mut group = c.benchmark_group("Verilog_Test");
     let (pk, pp) = VerilogPlain::<D, VcKzg<G>>::set_up(srs_n);
+    // --- 仅构建一次预计算向量树，后续复用（按 max_height 构建，低高度也能用） ---
+    group.bench_function(
+        BenchmarkId::new("Build_Vector_Tree", format!("tree_height={max_height}")),
+        |b| {
+            b.iter(|| {
+                // 这里单独测构建耗时（真正构建一次）
+                let _once = build_vector_tree::<D, G>(max_height);
+                black_box(());
+            })
+        },
+    );
+    // 实际复用的“主”树
+    let master_vcsmt = build_vector_tree::<D, G>(max_height);
     for &HEIGHT in HEIGHTS {
-        let pre_n = 1 << HEIGHT; // 2^HEIGHT
-                                 // ---------- 1) append_process ----------
-        group.throughput(Throughput::Elements(pre_n as u64));
+        let full_key_count = 1usize << HEIGHT;
+        let pre_n = 100; //
+        let pre_per_key = 10;
+        // ---------- 1) append_process ----------
+        group.throughput(Throughput::Elements((pre_n * pre_per_key) as u64));
         group.bench_function(
             BenchmarkId::new(
                 "Append_Process",
-                format!("height={HEIGHT},pre_n={pre_n},log={HEIGHT}"),
+                format!("height={HEIGHT},pre_n={pre_n},pre_per_key={pre_per_key},log={HEIGHT}"),
             ),
             |b| {
                 b.iter_batched(
                     || {
-                        let verilog = VerilogPlain::<D, VcKzg<G>>::new(&pk, pre_n);
-                        let vcsmt = build_vector_tree::<D, G>(max_height);
+                        let verilog = VerilogPlain::<D, VcKzg<G>>::new(&pk, (pre_n * pre_per_key));
+                        let vcsmt = master_vcsmt.clone();
                         (verilog, vcsmt)
                     },
                     |(mut verilog, mut vcsmt)| {
-                        verilog.append_process(&mut vcsmt, &pk, HEIGHT, pre_n);
+                        verilog.append_process(&mut vcsmt, &pk, HEIGHT, pre_n, pre_per_key);
+                        black_box(verilog);
+                    },
+                    BatchSize::LargeInput,
+                );
+            },
+        );
+
+        // ---------- 2) append_process (满树) ----------
+        group.throughput(Throughput::Elements(full_key_count as u64));
+        group.bench_function(
+            BenchmarkId::new(
+                "Append_Process_FullTree",
+                format!("height={HEIGHT},key_count={full_key_count},repeat=1"),
+            ),
+            |b| {
+                b.iter_batched(
+                    || {
+                        let verilog = VerilogPlain::<D, VcKzg<G>>::new(&pk, full_key_count);
+                        let vcsmt = master_vcsmt.clone();
+                        (verilog, vcsmt)
+                    },
+                    |(mut verilog, mut vcsmt)| {
+                        verilog.append_process(&mut vcsmt, &pk, HEIGHT, full_key_count, 1);
                         black_box(verilog);
                     },
                     BatchSize::LargeInput,
@@ -71,14 +101,17 @@ where
         // ---------- 2) append（生成 append_proof） ----------
         group.throughput(Throughput::Elements(1));
         group.bench_function(
-            BenchmarkId::new("Append_One", format!("height={HEIGHT},log={HEIGHT}")),
+            BenchmarkId::new(
+                "Append_One",
+                format!("height={HEIGHT},log={HEIGHT},pre_n={pre_n},pre_per_key={pre_per_key}"),
+            ),
             |b| {
                 b.iter_batched(
                     || {
                         // 先跑 append_process 得到 pre-state
                         let mut verilog = VerilogPlain::<D, VcKzg<G>>::new(&pk, pre_n);
-                        let mut vcsmt = build_vector_tree::<D, G>(max_height);
-                        verilog.append_process(&mut vcsmt, &pk, HEIGHT, pre_n - 1);
+                        let mut vcsmt = master_vcsmt.clone();
+                        verilog.append_process(&mut vcsmt, &pk, HEIGHT, full_key_count - 1, 1);
                         verilog
                     },
                     |mut verilog| {
@@ -94,15 +127,15 @@ where
         group.bench_function(
             BenchmarkId::new(
                 "Append_100",
-                format!("height={HEIGHT},log={HEIGHT},pre_n={pre_n}"),
+                format!("height={HEIGHT},log={HEIGHT},pre_n={pre_n},pre_per_key={pre_per_key}"),
             ),
             |b| {
                 b.iter_batched(
                     || {
                         // 先跑 append_process 得到 pre-state
                         let mut verilog = VerilogPlain::<D, VcKzg<G>>::new(&pk, pre_n);
-                        let mut vcsmt = build_vector_tree::<D, G>(max_height);
-                        verilog.append_process(&mut vcsmt, &pk, HEIGHT, pre_n - 100);
+                        let mut vcsmt = master_vcsmt.clone();
+                        verilog.append_process(&mut vcsmt, &pk, HEIGHT, full_key_count - 100, 1);
                         verilog
                     },
                     |mut verilog| {
@@ -117,9 +150,10 @@ where
             },
         );
 
+        // ---------- append 验证 这里可能需要单独去测,按照AAD测试----------
         let mut verilog_rt = VerilogPlain::<D, VcKzg<G>>::new(&pk, pre_n);
-        let mut vcsmt_rt = build_vector_tree::<D, G>(max_height);
-        verilog_rt.append_process(&mut vcsmt_rt, &pk, HEIGHT, pre_n - 1);
+        let mut vcsmt_rt = master_vcsmt.clone();
+        verilog_rt.append_process(&mut vcsmt_rt, &pk, HEIGHT, pre_n, pre_per_key);
         let pre_digest = verilog_rt.get_digest();
         let (idx, append_proof, node) = verilog_rt.append(&pk, HEIGHT);
         let post_digest = verilog_rt.get_digest();
@@ -134,7 +168,6 @@ where
                         &pre_digest,
                         &post_digest,
                         &append_proof,
-                        pre_n,
                         &node,
                     );
                     assert!(ok, "verify_append failed");
@@ -149,7 +182,7 @@ where
         group.bench_function(
             BenchmarkId::new(
                 "Index_Generation",
-                format!("height={HEIGHT},pre_n={pre_n},index={index}"),
+                format!("height={HEIGHT},pre_n={pre_n},pre_per_key={pre_per_key},index={index}"),
             ),
             |b| {
                 b.iter_batched(
@@ -157,7 +190,7 @@ where
                         // 每次都给一个“已 append 完成”的 verilog 状态
                         let mut v = VerilogPlain::<D, VcKzg<G>>::new(&pk, pre_n);
                         let mut t = build_vector_tree::<D, G>(max_height);
-                        v.append_process(&mut t, &pk, HEIGHT, pre_n - 1);
+                        v.append_process(&mut t, &pk, HEIGHT, pre_n, pre_per_key);
                         let _ = v.append(&pk, HEIGHT);
                         v
                     },
@@ -178,7 +211,7 @@ where
         group.bench_function(
             BenchmarkId::new(
                 "Index_Verification",
-                format!("height={HEIGHT},pre_n={pre_n},index={index}"),
+                format!("height={HEIGHT},pre_n={pre_n},pre_per_key={pre_per_key},index={index}"),
             ),
             |b| {
                 b.iter(|| {
@@ -210,8 +243,131 @@ where
     group.finish();
 }
 
+fn ceil_log2(mut x: usize) -> usize {
+    if x <= 1 {
+        return 0;
+    }
+    x -= 1;
+    let mut p = 0;
+    while x > 0 {
+        p += 1;
+        x >>= 1;
+    }
+    p
+}
+
+fn params_from_total(total: usize) -> (usize, usize) {
+    let key_count = if total < 100 { total } else { 100 };
+    assert!(
+        total % key_count == 0,
+        "total({}) 不是 key_count({}) 的整数倍",
+        total,
+        key_count
+    );
+    let repeat_per_key = total / key_count;
+    (key_count, repeat_per_key)
+}
+
+// lookup proof size benchmark
+fn bench_lookup_totals<D, G>(c: &mut Criterion)
+where
+    D: Default + Clone + Debug + GeneralHasher + 'static,
+    G: Pairing + Debug + Hash + 'static,
+{
+    let totals = [1_000usize, 10_000usize, 100_000usize, 1000_000usize];
+
+    let mut param_list: Vec<(usize, usize, usize)> = Vec::new();
+    let mut max_key_count = 0usize;
+    for total in totals {
+        let (kc, rpk) = params_from_total(total);
+        max_key_count = max_key_count.max(kc);
+        param_list.push((total, kc, rpk));
+    }
+    let height = ceil_log2(max_key_count).max(1); // 至少 2^1=2
+    let srs_n = (1 << (height + 1)) + 2;
+
+    let (pk, pp) = VerilogPlain::<D, VcKzg<G>>::set_up(srs_n);
+    let master_vcsmt = build_vector_tree::<D, G>(height);
+    let mut group = c.benchmark_group("LookupProof_Size_By_Nodes");
+    for &(total, key_count, repeat_per_key) in &param_list {
+        // 保护性断言：容量必须足够
+        assert!(
+            key_count <= (1usize << height),
+            "key_count({}) 超过 capacity(2^{})，请增大 height",
+            key_count,
+            height
+        );
+        group.bench_function(
+            BenchmarkId::new(
+                "Lookup_Proof_Generation",
+                format!(
+                    "N={total},keys={key_count},repeat={repeat_per_key},height={height}"
+                ),
+            ),
+            |b| {
+                b.iter_batched(
+                    || {
+                        // 构建 verilog 状态
+                        let mut v = VerilogPlain::<D, VcKzg<G>>::new(&pk, key_count);
+                        let mut t = master_vcsmt.clone();
+                        v.append_process(&mut t, &pk, height, key_count, repeat_per_key);
+                        v
+                    },
+                    |v_done| {
+                        // 选一个存在的 key（中位数）
+                        let key = (key_count / 2).min(key_count - 1);
+                        let (_leaves, proof) = v_done
+                            .prove_index(&pk, key)
+                            .expect("prove_index failed");
+
+                        let bytes = proof.serialize().len();
+                        println!(
+                            "[Report] N={total}: LookupProof size = {} bytes  (key_count={}, repeat_per_key={}, height={})",
+                            bytes, key_count, repeat_per_key, height
+                        );
+                        black_box(bytes);
+                    },
+                    BatchSize::LargeInput,
+                );
+            },
+        );
+
+        // —— Proof 验证：准备好固定对象，只循环验证
+        let mut v_fixed = VerilogPlain::<D, VcKzg<G>>::new(&pk, key_count);
+        let mut t_fixed = master_vcsmt.clone();
+        v_fixed.append_process(&mut t_fixed, &pk, height, key_count, repeat_per_key);
+        let digest_fixed = v_fixed.get_digest();
+        let key = (key_count / 2).min(key_count - 1);
+        let (leaves_fixed, proof_fixed) = v_fixed
+            .prove_index(&pk, key)
+            .expect("prove_index (for verify) failed");
+        group.throughput(Throughput::Elements(1));
+        group.bench_function(
+            BenchmarkId::new(
+                "Lookup_Proof_Verification",
+                format!("N={total},keys={key_count},repeat={repeat_per_key},height={height}"),
+            ),
+            |b| {
+                b.iter(|| {
+                    let ok = VerilogPlain::<D, VcKzg<G>>::verify_index(
+                        &pp,
+                        &digest_fixed,
+                        key,
+                        &leaves_fixed,
+                        &proof_fixed,
+                    );
+                    assert!(ok, "verify_index failed");
+                    black_box(ok);
+                })
+            },
+        );
+    }
+    group.finish();
+}
+
 fn bench_verilog_append_bls12_381(c: &mut Criterion) {
     bench_verilog_append::<Blake3, Bls12_381>(c);
+    bench_lookup_totals::<Blake3, Bls12_381>(c);
 }
 
 criterion_group! {
