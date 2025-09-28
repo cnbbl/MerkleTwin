@@ -276,32 +276,33 @@ where
 {
     let totals = [1_000usize, 10_000usize, 100_000usize, 1000_000usize];
 
-    let mut param_list: Vec<(usize, usize, usize)> = Vec::new();
-    let mut max_key_count = 0usize;
-    for total in totals {
-        let (kc, rpk) = params_from_total(total);
-        max_key_count = max_key_count.max(kc);
-        param_list.push((total, kc, rpk));
-    }
-    let height = ceil_log2(max_key_count).max(1); // 至少 2^1=2
-    let srs_n = (1 << (height + 1)) + 2;
+    const VEC_HEIGHT: usize = 9; // DB 预计算用的高度
+    let srs_n = (1 << (VEC_HEIGHT + 1)) + 2; // 与 DB 匹配的 SRS 长度（例如 1026）
 
+    // 生成与 DB 匹配的 KZG 公共参数
     let (pk, pp) = VerilogPlain::<D, VcKzg<G>>::set_up(srs_n);
-    let master_vcsmt = build_vector_tree::<D, G>(height);
+
+    // 仅构建一次向量树，后续 clone 复用；高度必须与 DB 匹配
+    let master_vcsmt = build_vector_tree::<D, G>(VEC_HEIGHT);
+
     let mut group = c.benchmark_group("LookupProof_Size_By_Nodes");
-    for &(total, key_count, repeat_per_key) in &param_list {
+    for &total in &totals {
+        let (key_count, repeat_per_key) = params_from_total(total);
+        assert_eq!(key_count * repeat_per_key, total);
+        let prefix_height = ceil_log2(key_count).max(1);
         // 保护性断言：容量必须足够
         assert!(
-            key_count <= (1usize << height),
-            "key_count({}) 超过 capacity(2^{})，请增大 height",
+            key_count <= (1usize << prefix_height),
+            "key_count({}) 超过 prefix capacity(2^{})",
             key_count,
-            height
+            prefix_height
         );
+        group.throughput(Throughput::Elements(1));
         group.bench_function(
             BenchmarkId::new(
                 "Lookup_Proof_Generation",
                 format!(
-                    "N={total},keys={key_count},repeat={repeat_per_key},height={height}"
+                    "N={total},keys={key_count},repeat={repeat_per_key},prefix_h={prefix_height},vec_h={VEC_HEIGHT}"
                 ),
             ),
             |b| {
@@ -310,7 +311,7 @@ where
                         // 构建 verilog 状态
                         let mut v = VerilogPlain::<D, VcKzg<G>>::new(&pk, key_count);
                         let mut t = master_vcsmt.clone();
-                        v.append_process(&mut t, &pk, height, key_count, repeat_per_key);
+                        v.append_process(&mut t, &pk, prefix_height, key_count, repeat_per_key);
                         v
                     },
                     |v_done| {
@@ -322,8 +323,8 @@ where
 
                         let bytes = proof.serialize().len();
                         println!(
-                            "[Report] N={total}: LookupProof size = {} bytes  (key_count={}, repeat_per_key={}, height={})",
-                            bytes, key_count, repeat_per_key, height
+                            "[Report] N={total}: LookupProof size = {} bytes  (key_count={}, repeat_per_key={}, prefix_h={}, vec_h={})",
+                            bytes, key_count, repeat_per_key, prefix_height, VEC_HEIGHT
                         );
                         black_box(bytes);
                     },
@@ -335,17 +336,18 @@ where
         // —— Proof 验证：准备好固定对象，只循环验证
         let mut v_fixed = VerilogPlain::<D, VcKzg<G>>::new(&pk, key_count);
         let mut t_fixed = master_vcsmt.clone();
-        v_fixed.append_process(&mut t_fixed, &pk, height, key_count, repeat_per_key);
+        v_fixed.append_process(&mut t_fixed, &pk, prefix_height, key_count, repeat_per_key);
         let digest_fixed = v_fixed.get_digest();
         let key = (key_count / 2).min(key_count - 1);
         let (leaves_fixed, proof_fixed) = v_fixed
             .prove_index(&pk, key)
             .expect("prove_index (for verify) failed");
-        group.throughput(Throughput::Elements(1));
         group.bench_function(
             BenchmarkId::new(
                 "Lookup_Proof_Verification",
-                format!("N={total},keys={key_count},repeat={repeat_per_key},height={height}"),
+                format!(
+                    "N={total},keys={key_count},repeat={repeat_per_key},prefix_h={prefix_height},vec_h={VEC_HEIGHT}"
+                ),
             ),
             |b| {
                 b.iter(|| {
