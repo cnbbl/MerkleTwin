@@ -1098,10 +1098,10 @@ where
         self.num_bits = pos + 1;
         //需要在AppendProof中添加vector prefix tree的证明
         let append_proof = AppendProof::<D, V> {
-            cnt: pos,
-            insert_proof: forest_proof,
+            cnt: pos + 1,
+            insert_proof: forest_proof.clone(),
             // prefix_insert_proof: prefix_proof,
-            vector_index_proof: vector_lookup_proof,
+            vector_index_proof: vector_lookup_proof.clone(),
         };
         let leaves = LookupLeaves::<D, V> {
             node: merkle_payload.clone(),

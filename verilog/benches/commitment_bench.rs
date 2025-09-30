@@ -2,6 +2,11 @@ use acc_kzg::kzg::{
     compute_sca_inverse, parallel_compute_lagrange_basis, parallel_interpolate_poly,
     parallel_interpolate_u,
 };
+use acc_kzg::{
+    self, add_vc, get_domain_size, init_vector, new, new_g2, new_vector, vc_set_up, VcPublicParam,
+};
+use acc_rsa::hash::blake3::Blake3;
+use acc_rsa::hash::{hash_to_vec, GeneralHasher};
 use ark_bls12_381::{Bls12_381, Fr};
 use ark_ec::pairing::Pairing;
 use ark_ff::{Field, One};
@@ -9,7 +14,7 @@ use ark_poly::{
     univariate::DensePolynomial, EvaluationDomain, GeneralEvaluationDomain, Polynomial,
 };
 use ark_std::UniformRand;
-use criterion::{criterion_group, criterion_main, Criterion};
+use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use verilog::traits::VectorCommitmentForVerilog;
 use verilog::vector::{remapped_evals_to_roots_of_unity, VcKzg};
 
@@ -79,8 +84,11 @@ fn bench_prove_and_verify_index(c: &mut Criterion) {
     let points: Vec<_> = (0..16).map(|_| Fr::rand(&mut rng)).collect();
     let (vc, _) = VcKzg::<ark_bls12_381::Bls12_381>::commit_with_proof(&pk, &points);
     let com = vc.get_digest();
+    let com2 = com.clone();
 
-    c.bench_function("prove_index", |b| {
+    let mut group = c.benchmark_group("vc_prove_verify");
+
+    group.bench_function("prove_index", |b| {
         b.iter(|| {
             for i in 0..points.len() {
                 let _ = vc.prove_index(&pk, i); //prove_index time: [160.30 ns 160.44 ns 160.61 ns] 仅对一个点进行证明？
@@ -88,21 +96,40 @@ fn bench_prove_and_verify_index(c: &mut Criterion) {
         });
     });
 
-    //这里的验证时间比较久是不是因为对所有的点都要进行验证？其实只需要验证一个就可以了
-    c.bench_function("verify_index", |b| {
+    // 测试配对的时间
+    let (eval, proof) = vc.prove_index(&pk, 2);
+    group.bench_function("verify_index", |b| {
         b.iter(|| {
-            for i in 0..points.len() {
-                let (eval, proof) = vc.prove_index(&pk, i);
-                let _ =
-                    VcKzg::<ark_bls12_381::Bls12_381>::verify_index(&pp, &com, i, &eval, &proof);
-            }
+            let ok = VcKzg::<ark_bls12_381::Bls12_381>::verify_index(
+                &pp,
+                &com,
+                black_box(2),
+                &eval,
+                &proof,
+            );
+            black_box(ok);
         });
     });
+    // 测试 add_vc的时间
+    group.bench_function("add_vc Time: ", |b| {
+        b.iter(|| {
+            let r = add_vc::<ark_bls12_381::Bls12_381>(&com, &com2);
+            black_box(r);
+        });
+    });
+    // 测试 hash_to_vec的时间
+    group.bench_function("hash_to_vec Time: ", |b| {
+        b.iter(|| {
+            let v = hash_to_vec::<Blake3, _>(&Blake3::default, &(com.clone(), com2.clone()));
+            black_box(v);
+        });
+    });
+    group.finish();
 }
 
 criterion_group!(
     name = vector_commitment_benches;
     config = Criterion::default().sample_size(100);
-    targets = bench_commitment_with_proof, bench_lagrange_interpolation, bench_prove_and_verify_index
+    targets =bench_prove_and_verify_index
 );
 criterion_main!(vector_commitment_benches);

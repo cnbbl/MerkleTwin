@@ -68,3 +68,11 @@ name = "test_bench"
 [[bench]]
 harness = false
 name = "store_bench"
+
+[[bench]]
+harness = false
+name = "append_time_bench"
+
+[[bench]]
+harness = false
+name = "consistency_bench"

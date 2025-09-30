@@ -303,11 +303,11 @@ impl<G: Pairing + Hash> VectorCommitmentForVerilog for VcKzg<G> {
         let eval_field: Vec<G::ScalarField> = evals.iter().cloned().map(Into::into).collect();
         let (log_domain_size, remapped_evals) =
             remapped_evals_to_roots_of_unity::<G>(evals.len(), &eval_field); //转换为单元根
-        println!(
-            "Vector log_domain_main:{:?}, Vector remapped:{:?}",
-            log_domain_size, &remapped_evals
-        );
-        // let log_domain_size = get_domain_size(evals.len());
+                                                                             // println!(
+                                                                             //     "Vector log_domain_main:{:?}, Vector remapped:{:?}",
+                                                                             //     log_domain_size, &remapped_evals
+                                                                             // );
+                                                                             // let log_domain_size = get_domain_size(evals.len());
         let poly = new_vector::<G>(&remapped_evals);
         let com = pk.ck.commit(&poly);
         let eval_proofs = pk.ck.open_multi_proofs(&poly, log_domain_size);
