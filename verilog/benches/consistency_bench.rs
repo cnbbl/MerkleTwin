@@ -47,7 +47,7 @@ fn ceil_log2(mut x: usize) -> usize {
 }
 
 fn params_from_total(total: usize) -> (usize, usize) {
-    let key_count = if total < 1000000 { total } else { 100000 };
+    let key_count = if total < 100 { total } else { 100 };
     assert!(
         total % key_count == 0,
         "total({}) 不是 key_count({}) 的整数倍",
@@ -63,9 +63,15 @@ where
     D: Default + Clone + Debug + GeneralHasher + 'static,
     G: Pairing + Debug + Hash + 'static,
 {
-    let totals = [1_000usize, 10_000usize, 100_000usize, 1000_000usize];
+    let totals = [
+        100_usize,
+        1_000usize,
+        10_000usize,
+        100_000usize,
+        1000_000usize,
+    ];
 
-    const VEC_HEIGHT: usize = 17; // DB 预计算用的高度
+    const VEC_HEIGHT: usize = 7; // DB 预计算用的高度
     let srs_n = (1 << (VEC_HEIGHT + 1)) + 2; // 与 DB 匹配的 SRS 长度（例如 1026）
 
     // 生成与 DB 匹配的 KZG 公共参数

@@ -206,6 +206,15 @@ pub trait Verilog {
         repeat_per_key: usize,
     ) -> (TreeIndex, Self::AppendProof, Self::LookupLeaves);
 
+    fn append_store(
+        &mut self,
+        precompute_tree: &mut VcSMT<Self::Hasher, Self::VC, VectorLeafNode<Self::Hasher, Self::VC>>,
+        pp: &Self::ProverKeys,
+        height: usize,
+        key_count: usize,
+        repeat_per_key: usize,
+    );
+
     fn verify_append(
         pp: &Self::PublicParam,
         pre_digest: &Self::Digest,

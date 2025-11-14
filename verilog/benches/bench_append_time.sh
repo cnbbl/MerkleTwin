@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#BSUB -J append_time_17
+#BSUB -J append_time_9
 #BSUB -q normal
 #BSUB -o append_time_%J.out
 #BSUB -e append_time_%J.err
@@ -19,8 +19,8 @@ export OMP_NUM_THREADS=1
 export RUST_LOG=info
 export RUST_BACKTRACE=1
 
-cd "$HOME/xuetao/verilog_17_lookup/verilogrs"
-cp -f "$HOME/xuetao/verilog_17_lookup/Verilog.db"* . 2>/dev/null || true
+cd "$HOME/xuetao/verilog_9_append_time/verilogrs"
+cp -f "$HOME/xuetao/verilog_9_append_time/Verilog.db"* . 2>/dev/null || true
 
 ulimit -s unlimited
 

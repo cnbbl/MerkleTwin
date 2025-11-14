@@ -88,13 +88,13 @@ fn bench_prove_and_verify_index(c: &mut Criterion) {
 
     let mut group = c.benchmark_group("vc_prove_verify");
 
-    group.bench_function("prove_index", |b| {
-        b.iter(|| {
-            for i in 0..points.len() {
-                let _ = vc.prove_index(&pk, i); //prove_index time: [160.30 ns 160.44 ns 160.61 ns] 仅对一个点进行证明？
-            }
-        });
-    });
+    // group.bench_function("prove_index", |b| {
+    //     b.iter(|| {
+    //         for i in 0..points.len() {
+    //             let _ = vc.prove_index(&pk, i); //prove_index time: [160.30 ns 160.44 ns 160.61 ns] 仅对一个点进行证明？
+    //         }
+    //     });
+    // });
 
     // 测试配对的时间
     let (eval, proof) = vc.prove_index(&pk, 2);

@@ -887,6 +887,109 @@ where
         (index_list[0], append_proof, leaves)
     }
 
+    fn append_store(
+        &mut self,
+        precompute_tree: &mut VcSMT<Self::Hasher, Self::VC, VectorLeafNode<Self::Hasher, Self::VC>>,
+        pp: &Self::ProverKeys,
+        height: usize, // prefix tree 的 height（期望与 self.tree.get_height() 一致）
+        key_count: usize,
+        repeat_per_key: usize,
+    ) {
+        assert!(
+            key_count > 0 && repeat_per_key > 0,
+            "key_count/repeat_per_key 必须 > 0"
+        );
+
+        let total_appends: usize = key_count * repeat_per_key;
+
+        // 取走预计算向量树
+        self.vector_tree = mem::take(precompute_tree);
+        let vector_height = self.vector_tree.get_height();
+        let vector_positions = 1usize << vector_height;
+
+        assert!(
+            key_count <= vector_positions,
+            "vector_tree 容量不足: key_count={} > 2^vector_height={}",
+            key_count,
+            vector_positions
+        );
+        let mut last_insert_proof = ForestAppendProof::<D, V>::new();
+        // 其余初始化
+        self.epoch += 1;
+        self.key_count = key_count;
+        self.repeat_per_key = repeat_per_key;
+
+        self.forest = MTForest::<D, V>::default();
+
+        let mut remapped_evals: Vec<V::Element> =
+            vec![<V as VectorCommitmentForVerilog>::Element::from(0u32); vector_positions];
+
+        for pos in 0..total_appends {
+            let key = pos / repeat_per_key; // 0..key_count-1
+            debug_assert!(key < key_count);
+
+            // —— root-of-unity 索引重映射，仍保持 < vector_positions ——
+            let remapped_index =
+                remap_vector_index_to_root_of_unity_index(key as usize, vector_height);
+            debug_assert!(remapped_index < vector_positions, "remapped_index 越界");
+            remapped_evals[remapped_index] =
+                <V as VectorCommitmentForVerilog>::Element::from(key as u32);
+
+            // —— 向量树索引：用 key，且高度传 vector_height；不再用取模 ——
+            let vector_idx = TreeIndex::from_u64(vector_height, key as u64);
+            let vector_leaf = self
+                .vector_tree
+                .get_vector_prefix_leaf(&vector_idx)
+                .expect("vector_tree index out of range");
+
+            // 解构出 lang_vc / u_vc / proof
+            let (lang_aff, u_aff, pi_ref): (
+                &Self::G1Aff,
+                &<V as VectorCommitmentForVerilog>::Commitment,
+                &<V as VectorCommitmentForVerilog>::EvaluationProof,
+            ) = match &vector_leaf {
+                NodePayloadVc::<D, V, VectorLeafNode<D, V>>::Leaf(leaf) => (
+                    &leaf.lang_vc.0,
+                    &leaf.u_vc,
+                    leaf.proof.as_ref().expect("missing proof"),
+                ),
+                _ => panic!("expected a vector leaf at idx {:?}", vector_idx),
+            };
+
+            // 计算新的 VC 与 proof
+            let root_vc = self.vector_tree.get_root_raw().get_internal().vc.clone();
+            let base_vc: &Self::G1Aff = &root_vc.0;
+
+            let value_i = <V as VectorCommitmentForVerilog>::Element::from(pos as u32);
+            let delta = delta_from_kv::<D, V, _>(key as u64, &value_i);
+            let commit: Self::G1Aff = add_scaled_affine(base_vc, lang_aff, 1, &delta);
+            let vc_new: KzgCommitment<<V as VectorCommitmentForVerilog>::Curve> =
+                KzgCommitment::<<V as VectorCommitmentForVerilog>::Curve>(commit);
+            let proof_acc = adjust_proof_with_u::<<V as VectorCommitmentForVerilog>::Curve>(
+                pi_ref, u_aff, 1, &delta,
+            );
+            let delta_all = <V as VectorCommitmentForVerilog>::Element::zero();
+
+            // 构造 Merkle 叶
+            let i_key = remapped_evals[remapped_index].clone();
+            let merkle_eval = i_key.clone() + delta.clone();
+            let merkle_leaf = MerkleLeafNode::<D, V>::new_leaf(
+                key,
+                pos,
+                value_i,
+                merkle_eval,
+                delta_all,
+                vc_new.clone(),
+                Some(proof_acc.clone()),
+            );
+            let merkle_payload = NodePayload::<D, V, MerkleLeafNode<D, V>>::leaf(merkle_leaf);
+            self.elem = merkle_payload.clone();
+            last_insert_proof = self.forest.append(&merkle_payload);
+        }
+
+        self.num_bits = total_appends;
+    }
+
     //改为返回appendproof 改为添加一次的，在基准测试里面测100个的。
     fn append(
         &mut self,

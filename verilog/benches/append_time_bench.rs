@@ -30,7 +30,7 @@ where
     D: Default + Clone + Debug + GeneralHasher + 'static,
     G: Pairing + Debug + Hash + 'static,
 {
-    const height: usize = 17; // 9,10,11,12,13   2^7 = 128, 2^8 = 256, 2^9 = 512
+    const height: usize = 9; // 9,10,11,12,13   2^7 = 128, 2^8 = 256, 2^9 = 512
 
     let srs_n = (1 << (height + 1)) + 2;
     let mut group = c.benchmark_group(format!("Verilog_append_{height}"));

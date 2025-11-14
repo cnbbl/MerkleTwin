@@ -35,7 +35,7 @@ use verilog::{
 static SAVE_ONCE: AtomicBool = AtomicBool::new(true);
 
 fn bench_precompute_store(c: &mut Criterion) {
-    const HEIGHT: usize = 17; // 2^26
+    const HEIGHT: usize = 7; // 2^26
     const POSITIONS: u64 = 1u64 << HEIGHT; // 67,108,864
 
     let mut group = c.benchmark_group("Precompute_store");

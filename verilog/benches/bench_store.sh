@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#BSUB -J precompute_store
+#BSUB -J precompute_store_7
 #BSUB -q normal
 #BSUB -o verilog_precompute_store_%J.out
 #BSUB -e verilog_precompute_store_%J.err
@@ -27,7 +27,7 @@ echo "=== Starting precompute_store job on $(hostname) at $(date) ==="
 export RUSTFLAGS="-C target-cpu=native"
 export CARGO_PROFILE_RELEASE_LTO=thin
 
-cd "$HOME/verilog_8/verilogrs"
+cd "$HOME/xuetao/verilog_7/verilogrs"
 # 确保正确编译项目
 echo "=== Building the project ==="
 cargo build --release

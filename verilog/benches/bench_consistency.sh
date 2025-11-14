@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#BSUB -J verilog_consistency_17
+#BSUB -J verilog_consistency_7
 #BSUB -q normal
 #BSUB -o verilog_consistency_%J.out
 #BSUB -e verilog_consistency_%J.err
@@ -19,8 +19,8 @@ export OMP_NUM_THREADS=1
 export RUST_LOG=info
 export RUST_BACKTRACE=1
 
-cd "$HOME/xuetao/verilog_17_lookup/verilogrs"
-cp -f "$HOME/xuetao/verilog_17_lookup/Verilog.db"* . 2>/dev/null || true
+cd "$HOME/xuetao/verilog_7/verilogrs"
+cp -f "$HOME/xuetao/verilog_7/Verilog.db"* . 2>/dev/null || true
 
 ulimit -s unlimited
 
